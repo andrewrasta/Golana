@@ -36,6 +36,11 @@ static void draw_about_qr(int32_t x, int32_t y)
 enum { MC_TEXT, MC_TITLE, MC_URL };
 typedef struct { const char *text; uint8_t kind; } menu_credit_t;
 static const menu_credit_t MENU_CREDITS[] = {
+#if BOARD_SMK37
+    {"M-VAVE SMK-37 PORT", MC_TITLE},
+    {"Ported to the M-Vave SMK-37 by andrii.tsyhanok (ra5ta).", MC_TEXT},
+    {"", MC_TEXT},
+#endif
     {"H\xFCgelton Instruments", MC_TITLE},  /* Felucca's own: above; these are ours too */
     {"Leo Kuroshita", MC_TEXT},
     {"CrispyZebra (PHASE waveforms), the DRUM voices, the Sample Pack: GPL-3.0", MC_TEXT},

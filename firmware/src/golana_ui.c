@@ -605,8 +605,15 @@ static void gu_draw_card(uint32_t k)
         cv_rect(10, 0, GU_CW - 20, 2, acc);
     if (gh)                                             /* (narrow: the label centred) */
         cv_text_on((GU_CW - text_w(&AF_S, q->label)) / 2, 6, &AF_S, q->label, GC_MID, surf);
-    else
+    else {
         cv_text_on(10, 6, &AF_S, q->label, GC_MID, surf);
+#if BOARD_SMK37
+        {
+            char kn[3] = {'K', (char)('5' + k), 0};
+            cv_text_on(GU_CW - 8 - text_w(&AF_S, kn), 6, &AF_S, kn, hot ? acc : GC_DIM, surf);
+        }
+#endif
+    }
     gu_range(q, &lo, &hi);
     {
         int big = gu_fits_l(b) && text_w(&AF_L, b) <= GU_CW - (gh ? 6 : 12);
@@ -697,8 +704,13 @@ static void gu_draw_save(void)
     cv_blit(0, 32);
     cv_begin(240, 104, GC_BG);
     cv_text(12, 8, &AF_S, "PRESETS   the slot", GC_MID);
+#if BOARD_SMK37
+    cv_text(12, 28, &AF_S, "K5   the letter", GC_MID);
+    cv_text(12, 48, &AF_S, "K6   change it", GC_MID);
+#else
     cv_text(12, 28, &AF_S, "KNOB 1   the letter", GC_MID);
     cv_text(12, 48, &AF_S, "KNOB 2   change it", GC_MID);
+#endif
     cv_text(12, 68, &AF_S, "SAVE   write", GC_TEXT);
     cv_text(130, 68, &AF_S, "HOME   cancel", GC_TEXT);
     cv_blit(0, 136);
@@ -792,9 +804,19 @@ static void gu_draw(void)
 /* ---------------------------------------------------------------- LEDs --- */
 static uint32_t gu_group_btn(void) { return GU_PAGES[gu.page].btn; }
 
+#if BOARD_SMK37
+static void gu_pad_col(uint32_t w, uint16_t col, uint32_t lv)
+{
+    uint32_t r = ((col >> 11) << 3 | (col >> 13)) * lv >> 8;
+    uint32_t g = (((col >> 5) & 0x3Fu) << 2 | ((col >> 9) & 3u)) * lv >> 8;
+    uint32_t b = ((col & 0x1Fu) << 3 | ((col >> 2) & 7u)) * lv >> 8;
+    padled_set(SMK_PAD_OF_WHITE(w), (uint8_t)r, (uint8_t)g, (uint8_t)b);
+}
+#endif
+
 static void gu_leds(void)
 {
-    uint8_t nl[FM1_NCOL] = {0}, nd[FM1_NCOL] = {0};
+    uint8_t nl[LED_BUF] = {0}, nd[LED_BUF] = {0};
     uint32_t k, c;
     static uint8_t ready;
     if (fm1_led_anim_on())
@@ -806,20 +828,60 @@ static void gu_leds(void)
     for (k = 0; k < NB; k++)
         led_put(nd, panel.btn[k], 1);
     for (k = 0; k < 27u; k++)
-        led_put(nd, 14u + k, 1);
+        led_put(nd, LED_KEY0 + k, 1);
     led_put(nl, panel.btn[gu.save ? B_SAVE : gu_group_btn()], 1);
     led_put(nl, panel.btn[B_ARP], gu_t()->p[GL_ARPON] != 0);
+#if BOARD_SMK37
+    if (song.playing)                                   /* (no green LED on SMK: PLAY itself) */
+        led_put(nl, panel.btn[B_PLAY], 1);
+#else
     if (song.playing)                                   /* PLAY: its green LED while the sequencer plays */
         nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
+#endif
     led_put(nl, panel.btn[B_OCTDN], song.octave < 0);
     led_put(nl, panel.btn[B_OCTUP], song.octave > 0);
     for (k = 0; k < 27u; k++)
-        led_put(nl, 14u + k, (int)((fm1_in.notes >> k) & 1u));
+        led_put(nl, LED_KEY0 + k, (int)((fm1_in.notes >> k) & 1u));
     if (GU_PAGES[gu.page].k[1].id == GV_STEP) {           /* SEQ STEPS: the first 8 keys show the steps */
         uint32_t m = gu_steps(), last = (uint32_t)clamp(gu_t()->p[GL_ARPLAST], 1, 8);
         for (k = 0; k < 8u; k++)
-            led_put(nl, 14u + k, k < last && ((m >> k) & 1u));
+            led_put(nl, LED_KEY0 + k, k < last && ((m >> k) & 1u));
     }
+#if BOARD_SMK37
+    for (c = 0; c < SMK_NLED; c++)
+        fm1_led[c] = nl[c];
+    fm1_led[SMK_BTN_FADER_BANK] = smk_fbank != 0u;
+    if (smk_btn_free(SMK_BTN_KNOB_BANK))
+        fm1_led[SMK_BTN_KNOB_BANK] = !gu.save && GU_PAGES[gu.page].k[1].id == GV_PAL;
+    if ((int32_t)(fm1_ms - padled_hold_until) < 0)
+        return;
+    {
+        uint16_t acc = gu_btn_col(gu.save ? B_SAVE : gu_group_btn()), hi = GC_AMBER;
+        uint32_t id0 = GU_PAGES[gu.page].k[0].id, id1 = GU_PAGES[gu.page].k[1].id;
+        if (!gu.save && (id0 == GV_SSTEP || id0 == GV_SLEN)) {
+            uint32_t len = gu_slen(), play = song.playing ? gu_t()->seq_idx % len : 99u;
+            for (c = 0; c < SMK_NPAD; c++) {
+                int32_t ty = c < len ? gu_stype(&gu_t()->step[c]) : 0;
+                int cur = id0 == GV_SSTEP && c == gu.sstep;
+                uint16_t col = c == play ? GC_TEXT : cur ? hi : acc;
+                uint32_t lv = c == play ? 256u : cur ? (((fm1_ms >> 7) & 1u) ? 256u : 64u) :
+                              ty == 1 ? 192u : ty == 2 ? 64u : 0u;
+                gu_pad_col(c, col, lv);
+            }
+        } else if (!gu.save && id1 == GV_STEP) {
+            uint32_t m = gu_steps(), last = (uint32_t)clamp(gu_t()->p[GL_ARPLAST], 1, 8);
+            for (c = 0; c < SMK_NPAD; c++) {
+                int on = c < 8u && c < last && ((m >> c) & 1u), cur = c < 8u && c == gu.step;
+                uint16_t col = cur ? hi : acc;
+                uint32_t lv = cur ? (((fm1_ms >> 7) & 1u) ? 256u : 64u) : on ? 192u : 0u;
+                gu_pad_col(c, col, lv);
+            }
+        } else {
+            for (c = 0; c < SMK_NPAD; c++)
+                gu_pad_col(c, acc, nl[LED_KEY0 + SMK_WHITE_NOTE[c]] ? 256u : 0u);
+        }
+    }
+#else
     fm1_led_dim_level(0);
     for (c = 0; c < FM1_NCOL; c++) {
         nd[c] &= (uint8_t)~nl[c];
@@ -829,6 +891,7 @@ static void gu_leds(void)
     }
     for (c = 0; c < FM1_NCOL; c++)
         fm1_led[c] = nl[c];
+#endif
 }
 
 /* --------------------------------------------------------------- input --- */
@@ -918,6 +981,31 @@ static void gu_input(void)
         }
     if (ui.uboot)
         return;
+#if BOARD_SMK37
+    if (notes && !gu.save && smk_pad_grid) {
+        uint32_t pnotes = notes & ~fm1_in.knotes;
+        uint32_t id0 = GU_PAGES[gu.page].k[0].id, id1 = GU_PAGES[gu.page].k[1].id;
+        notes &= fm1_in.knotes;                           /* pads are the step grid here, keys write notes */
+        for (k = 0; k < 16u; k++)
+            if ((pnotes >> SMK_WHITE_NOTE[k]) & 1u) {
+                if (id0 == GV_SSTEP && k < gu_slen()) {
+                    if (gu.sstep == k) {
+                        static const gu_par_t ST = {GV_STYPE, 0, 0};
+                        gu_set(&ST, gu_get(&ST) ? 0 : 1);
+                    } else {
+                        gu.sstep = (uint8_t)k;
+                    }
+                } else if (id0 == GV_SLEN) {
+                    static const gu_par_t SL = {GV_SLEN, 0, 0};
+                    gu_set(&SL, (int32_t)k + 1);
+                } else if (id1 == GV_STEP && k < 8u) {
+                    static const gu_par_t SO = {GV_STEPON, 0, 0};
+                    gu.step = (uint8_t)k;
+                    gu_set(&SO, !gu_get(&SO));
+                }
+            }
+    }
+#endif
     if (notes && !gu.save && GU_PAGES[gu.page].k[0].id == GV_SSTEP) {   /* REC PATTERN: a key writes its note */
         for (k = 0; k < 27u; k++)                         /* into the step and moves on (step entry) */
             if ((notes >> k) & 1u) {
@@ -926,6 +1014,49 @@ static void gu_input(void)
                 gu.dirty = 1;
             }
     }
+#if BOARD_SMK37
+    {   /* SMK-37: outer keys also write step notes on REC PATTERN; extra panel buttons */
+        uint64_t ext_notes = smk_ext_note_edges();
+        if (ext_notes && !gu.save && GU_PAGES[gu.page].k[0].id == GV_SSTEP) {
+            for (k = 0; k < FM1_NKEY; k++)
+                if ((ext_notes >> k) & 1ull) {
+                    uint32_t n = kb_map(gu_t(), (uint32_t)((int32_t)k - (int32_t)SMK_KEY_F3));
+                    if (n != KB_SILENT) {
+                        gu_snote_set(gu_sst(), n);
+                        gu.sstep = (uint8_t)((gu.sstep + 1u) % gu_slen());
+                        gu.dirty = 1;
+                    }
+                }
+        }
+        if ((pressed >> SMK_BTN_FADER_BANK) & 1u) {
+            static const char *const FB[4] = {"A  LEVEL", "B  MACROS", "C  REV", "D  DLY"};
+            smk_fbank = (uint8_t)((smk_fbank + 1u) & 3u);
+            gu_say("FADERS ", FB[smk_fbank]);
+        }
+        if ((pressed >> SMK_BTN_KNOB_BANK) & 1u) {
+            if (gu.save) {
+                gu.save = 0;
+                ui.force = 1;
+            } else {
+                for (k = 0; k < GU_NPAGE && GU_PAGES[k].k[1].id != GV_PAL; k++)
+                    ;
+                gu_go(gu.page == k ? 0u : k);
+            }
+        }
+        if ((pressed >> SMK_BTN_LEFT) & 1u) {
+            if (gu.save)
+                gu.cur = (uint8_t)clamp((int32_t)gu.cur - 1, 0, 11);
+            else
+                gu_go((gu.page + GU_NPAGE - 1u) % GU_NPAGE);
+        }
+        if ((pressed >> SMK_BTN_RIGHT) & 1u) {
+            if (gu.save)
+                gu.cur = (uint8_t)clamp((int32_t)gu.cur + 1, 0, 11);
+            else
+                gu_go((gu.page + 1u) % GU_NPAGE);
+        }
+    }
+#endif
     s = panel_enc(EN_PRESET);
     if (s) {
         if (gu.save) {

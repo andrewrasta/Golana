@@ -314,6 +314,13 @@ static void gol_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const v
         df2 = (((s->d2 * drift) >> 15) * 28 >> 7) + (dw * 12 >> 7);
         dcut = ((s->dc * drift) >> 15) * 5 + dw;
     }
+#if BOARD_SMK37
+    if (t->mw) {                                        /* mod wheel: LFO 2 vibrato (up to +-50 ct) */
+        int32_t mwv = ((lfo2 >> 7) * (int32_t)t->mw) >> 8;
+        df1 += mwv;
+        df2 += mwv;
+    }
+#endif
     /* pitches (1/16 semitone): the voice's (glide, unison, tune, bend in m), the patch */
     pitch1 = m->pitch16 + ((d[GD_PITCH] * 3) >> 15);
     pitch2 = pitch1 + gp(t, GL_O2SEMI, -24, 24) * 16 + ((d[GD_OSC2] * 3) >> 15);

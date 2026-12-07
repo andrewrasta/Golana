@@ -1,0 +1,118 @@
+# smk37-port.yaml: every decision for the Golana SMK-37 port, in one place.
+#
+# Filled from the owner's answers (AGENTS.md, step 0) and implemented in step 4.
+# Patterns: docs/06-mapping-patterns.md.
+
+firmware:
+  name: Golana
+  upstream: https://github.com/Gadlele/Golana
+  base: Golana 1.2 (fork of Felucca 1.5.1)
+  family: felucca
+  board_layer: felucca
+  lost_on_smk:
+    - TRS MIDI IN / clock in (PH8 is a key matrix row on the SMK-37)
+  priorities:
+    - keep Golana's microKORG-inspired synth workflow, palettes, and live visualizations intact
+    - 16 pads for step sequencing, arpeggiator steps, and white keys in Golana's active palette colours
+    - hands-on mixing and performance macros on the 4 faders with soft takeover
+    - expressive playing across all 37 keys (factory velocity curves) and pitch/mod wheels
+
+delivery:
+  mode: upstream
+  pr: ""
+  fork: ""
+  package: golana-smk37.fwsc    # golana-smk37.fwsc, golana-smk37-elite.fwsc, golana-smk37-mke.fwsc
+  usb_name: Golana              # unchanged ("Golana" in normal operation, "Golana Rescue" in rescue mode)
+  data_family: GOLANA           # 6 chars ("SMK37DATAGOLANA\0" at 0xAF000); untagged stock data cleared on first boot
+  copyright: "andrii.tsyhanok (ra5ta)"
+
+models:
+  - pro                         # SMK-37 Pro; also used for Starrykey 37 Play
+  - elite                       # SMK-37 Elite
+  - mke                         # MKE-P37
+
+keys:
+  middle: fm1                   # keys 5..31 (F3..G5) = the FM-1's 27 keys, velocity from the factory curves
+  outer: extend                 # keys 0..4 (C3..E3) and 32..36 (G#5..C6) routed through Golana's key path
+  velocity: factory             # factory calibration curves (0xC1000 trimdat, read-only)
+
+pads:
+  pattern: steps                # the FM-1's 16 white keys F3..G5 / 16 sequencer steps / 8 arp steps
+  order: reading                # steps: pads 1-8 top row (hardware pads 0..7), 9-16 bottom (8..15); keyboard notes: low row bottom
+  colours: screen               # active palette / section colours from the screen
+  idle: dark
+  playhead: bright
+  picker:
+    enabled: false
+  velocity: true
+
+faders:
+  pattern: banks
+  takeover: soft                # a fader acts only once it moves (also after a bank change)
+  bank_button: FADER BANK
+  banks:
+    A: [level 1, level 2, level 3, level 4]
+    B: [macro 1 (CUTOFF), macro 2 (RESO), macro 3 (EG INT), macro 4 (LFO 1)]
+    C: [reverb send 1, reverb send 2, reverb send 3, reverb send 4]
+    D: [delay send 1, delay send 2, delay send 3, delay send 4]
+  fixed: []
+  screen: bar
+
+wheels:
+  pitch:
+    target: bend
+    range_semitones: 2
+    applies_to: selected
+  mod:
+    target: vibrato
+    detail: "vibrato on selected track (and MIDI CC1 / MODW source)"
+  calibration: auto             # centre at power-on, range widens as seen, dead band
+
+rules:
+  no_doubles: true
+  doubles_allowed:
+    - fader banks A/B/C/D (track levels, performance macros, reverb/delay sends)
+    - KNOB BANK opens GLO SETUP / MENU (same as holding HOME)
+    - "<" and ">" step pages back/forward (same as SELECT -1/+1)
+
+knobs:
+  layout: fm1                   # K1 MASTER, K2 SELECT, K3 ALGORITHM (CUTOFF), K4 PRESETS, K5-K8 KNOB 1-4
+  K1: master                    # virtual MASTER pot
+  K2: select
+  K3: algorithm
+  K4: presets
+  K5: dial 1
+  K6: dial 2
+  K7: dial 3
+  K8: dial 4
+  step: detent                  # one encoder step per detent
+  pages: {}
+
+buttons:
+  map: printed                  # PATCH=HOME, CHORD=ENV, NOTE REPEAT=LFO, SCALE=SCL, PARA=EDIT, GLOBE=GLO, BT=SAVE, ARP=ARP, SEQ=SEQ, FX=FX, SEQ PLAY=PLAY, SEQ REC=REC, OCTAVE-/+=OCT-/+
+  names: firmware
+  extra:
+    KNOB BANK: GLO SETUP / MENU (same as HOME held)
+    FADER BANK: cycle fader bank A / B / C / D
+    "<": page back
+    ">": page forward
+
+power_on:
+  OCTAVE-: USB rescue mode
+  OCTAVE- + OCTAVE+: hardware calibration
+  OCTAVE- + OCTAVE+ held 5 s: mask-ROM bootloader (UBOOT)
+
+screen:
+  style: keep                   # keep Golana's screen style; show K5-K8 behind BOARD_SMK37
+  colours: Golana active palette colours on screen and pads
+  rules:
+    - group screens by meaning
+    - the screen shows what you touch first (value next to the thing, a short hint line)
+    - same colours and same places on screen and panel
+    - no hidden modes; play first, few menus
+
+pedal: none
+
+modes: {}
+
+open_questions: []

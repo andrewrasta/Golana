@@ -420,7 +420,11 @@ static void gu_splash_start(void)
 /* t ms into the splash: the frame due drawn (one each 33 ms); 1 = over (its 3 s, or a key / button pressed) */
 static int gu_splash_step(uint32_t t)
 {
-    if (t >= GSP_MS || (fm1_in.notes & ~gsp.notes) || (fm1_in.buttons & ~gsp.btn)) {
+    uint32_t ext = 0;
+#if BOARD_SMK37
+    ext = smk_ext_note_edges() != 0u;
+#endif
+    if (t >= GSP_MS || ext || (fm1_in.notes & ~gsp.notes) || (fm1_in.buttons & ~gsp.btn)) {
         uint32_t cur, ch, k;
         fm1_irq_off();                                  /* the keys down now stay silent until let go, as under the */
         cur = fm1_in.notes;                             /* splash (seq.c keyboard_block, kb_boot_hold): the key that */

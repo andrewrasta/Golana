@@ -38,10 +38,14 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 
 ```
 ./build.sh
+BOARD=smk37 ./build.sh                     # M-VAVE SMK-37 Pro -> build/golana-smk37.fwsc (see SMK37.md)
+BOARD=smk37 MODEL=elite ./build.sh         # M-VAVE SMK-37 Elite -> build/golana-smk37-elite.fwsc
+BOARD=smk37 MODEL=mke ./build.sh           # M-VAVE MKE-P37 -> build/golana-smk37-mke.fwsc
+./build.sh smk37 all                       # all three SMK-37 models
 ```
 
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
-(`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
+(`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`). See [SMK37.md](SMK37.md) for the SMK-37 port, its controls and flash map.
 
 `./build.sh --release 1.0` makes a release build: the package identity becomes `FM-1_910`
 and the version string `v1.0`; the package is `build/felucca-1.0.fwsc`, and

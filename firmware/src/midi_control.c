@@ -70,6 +70,11 @@ static int midi_local_held(const track_t *t, uint32_t note)
             for (i = 0; i < kb_chn[k]; i++)
                 if (kb_chord[k][i] == note)
                     return 1;
+#if BOARD_SMK37
+    for (k = 0; k < FM1_NKEY; k++)
+        if (ext_note[k] == note + 1u && ext_trk[k] == trk_index(t))
+            return 1;
+#endif
     return 0;
 }
 
@@ -202,6 +207,11 @@ static int midi_track_held(uint32_t track)
     for (k = 0; k < 27u; k++)
         if ((fm1_in.notes & (1u << k)) && kb_trk[k] == track)
             return 1;
+#if BOARD_SMK37
+    for (k = 0; k < FM1_NKEY; k++)
+        if (ext_note[k] && ext_note[k] != 0xFFu && ext_trk[k] == track)
+            return 1;
+#endif
     return 0;
 }
 

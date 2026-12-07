@@ -94,14 +94,15 @@ boot code, and the installer can put the official M-VAVE firmware back at any ti
 | [Releases](https://github.com/Gadlele/Golana/releases) | every version: its notes and its package |
 | [`gh-pages`](https://github.com/Gadlele/Golana/tree/gh-pages) | the website: project page, installer, emulator, package |
 
-- [The manual](docs/MANUAL.md): every section, page and control
+- [The manual](docs/MANUAL.md): every section, page and control · [SMK-37 port](SMK37.md): controls, models and install on the M-VAVE SMK-37 Pro / Elite / MKE-P37
 - [What changed](CHANGELOG.md), version by version · [How a version is released](RELEASING.md)
-- Building: [BUILDING.md](BUILDING.md) (`./build.sh --release 1.1`); the tests: `sh tests/run_tests.sh`
+- Building: [BUILDING.md](BUILDING.md) (`./build.sh --release 1.1`, `./build.sh smk37 all`); the tests: `sh tests/run_tests.sh`
 
 ## Credits
 
 Golana is by **Gadlele**. It is a fork of [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita
 (@kurogedelic), Hügelton Instruments. The USB rescue follows zvenson's [dinghy](https://github.com/zvenson/dinghy).
+Ported to the M-Vave SMK-37 by **andrii.tsyhanok (ra5ta)**.
 See [LICENSING.md](LICENSING.md) for every bundled work and its licence.
 
 Golana is free software under the [GPL-3.0](LICENSE), with no warranty. M-VAVE and FM-1 are trademarks of their

@@ -71,6 +71,149 @@ static void hexs(char *b, uint32_t v)
     b[8] = 0;
 }
 
+#if BOARD_SMK37
+/* SMK-37: when a step grid or a tile grid is on screen, the 16 pads follow it left-to-right, top-to-bottom (pads 1-8
+ * steps 1-8, pads 9-16 steps 9-16); on the play screens the bottom row is the lower octave and the top row the upper */
+static void smk_grid(void)
+{
+#if GOLANA
+    smk_pad_grid = (uint8_t)(!gu.save && (GU_PAGES[gu.page].k[0].id == GV_SSTEP ||
+                                          GU_PAGES[gu.page].k[0].id == GV_SLEN ||
+                                          GU_PAGES[gu.page].k[1].id == GV_STEP));
+#else
+    uint32_t l = ui.layer ? ui.layer : ui.ly;
+    smk_pad_grid = (uint8_t)(grid_on() || (name_on() && !ui.menu) || (l && l != LAYER_SCL));
+#endif
+}
+
+/* SMK-37: the 4 faders, banked by FADER BANK (smk_fbank):
+ *   A (0)  part 1..4 LEVEL
+ *   B (1)  on Golana: PERFORM's 4 macros (CUTOFF, RESO, EG INT, LFO 1); on Felucca: K5-K8 of the selected part
+ *   C (2)  part 1..4 REV send
+ *   D (3)  part 1..4 DLY send
+ * Pickup on boot and on a bank change: each fader isarmed at its current position and only writes once moved >= 2
+ * counts, so neither power-on nor pressing FADER BANK jumps the parameters to where the sliders sit. */
+static void smk_faders(void)
+{
+    static uint8_t last[4], armed, last_bank;
+    uint32_t i;
+    if (!armed) {
+        if (fm1_in.frames < 8u)
+            return;
+        for (i = 0; i < 4u; i++)
+            last[i] = fm1_in.fader[i];
+        last_bank = smk_fbank;
+        armed = 1;
+        return;
+    }
+    if (smk_fbank != last_bank) {
+        for (i = 0; i < 4u; i++)
+            last[i] = fm1_in.fader[i];
+        last_bank = smk_fbank;
+        return;
+    }
+    for (i = 0; i < 4u; i++) {
+        uint8_t v = fm1_in.fader[i];
+        int32_t d = (int32_t)v - (int32_t)last[i];
+        if (d < 0)
+            d = -d;
+        if (d < 2 && !(v == 0 && last[i] != 0) && !(v == 127 && last[i] != 127))
+            continue;
+        last[i] = v;
+        switch (smk_fbank & 3u) {
+        case 0:
+            trk[i].p[P_LEVEL] = (int16_t)v;
+#if GOLANA
+            if (i == 0u) {
+                gl_sync(&trk[0]);
+                gu.dirty = 1;
+            }
+#endif
+            break;
+        case 1:
+#if GOLANA
+            {
+                const gu_par_t *q = &GU_PAGES[0].k[i];
+                int32_t lo, hi, mv;
+                gu_range(q, &lo, &hi);
+                mv = lo + ((int32_t)v * (hi - lo)) / 127;
+                gu_set(q, mv);
+                if (gu.page == 0u) {
+                    gu.hot = (int8_t)i;
+                    gu.hot_t = fm1_ms;
+                }
+            }
+#else
+            {
+                track_t *t = &trk[song.sel % NTRK];
+                uint8_t pid = ENGINES[t->engine]->knob[i];
+                const param_desc_t *pd = param_desc_of(t->engine, pid);
+                int32_t mv = pd->min + ((int32_t)v * (pd->max - pd->min)) / 127;
+                t->p[pid] = (int16_t)clamp(mv, pd->min, pd->max);
+            }
+#endif
+            break;
+        case 2:
+            trk[i].p[P_REV] = (int16_t)v;
+#if GOLANA
+            if (i == 0u) {
+                gl_sync(&trk[0]);
+                gu.dirty = 1;
+            }
+#endif
+            break;
+        case 3:
+            trk[i].p[P_DLY] = (int16_t)v;
+#if GOLANA
+            if (i == 0u) {
+                gl_sync(&trk[0]);
+                gu.dirty = 1;
+            }
+#endif
+            break;
+        }
+    }
+}
+
+/* SMK-37: pitch-bend and modulation wheels (mux C addresses 4 and 5, raw 0..1023). Pitch-bend springs back to its
+ * centre: the resting reading is captured once the scan has settled and a deadband around it keeps the pitch at 0
+ * until the wheel is moved. Both feed seq.c smk_wheels_block -> midi_pitch_bend / midi_cc(1). */
+static void smk_wheels(void)
+{
+    static uint16_t p_rest = 512, m_zero;
+    static uint8_t armed;
+    int32_t d, b, m;
+    if (!armed) {
+        if (fm1_in.frames < 12u)
+            return;
+        p_rest = fm1_in.wheel[0];
+        m_zero = fm1_in.wheel[1];
+        if (p_rest < 256u || p_rest > 768u)
+            p_rest = 512u;
+        if (m_zero > 512u)
+            m_zero = 0;
+        armed = 1;
+    }
+    d = (int32_t)fm1_in.wheel[0] - (int32_t)p_rest;
+    if (d > -20 && d < 20) {
+        b = 0;
+    } else if (d > 0) {
+        int32_t span = 980 - (int32_t)p_rest - 20;
+        b = span > 64 ? ((d - 20) * 8191) / span : 0;
+    } else {
+        int32_t span = (int32_t)p_rest - 40 - 20;
+        b = span > 64 ? ((d + 20) * 8192) / span : 0;
+    }
+    smk_bend14 = (int16_t)clamp(b, -8192, 8191);
+    m = (int32_t)fm1_in.wheel[1] - (int32_t)m_zero - 20;
+    {
+        int32_t span = 980 - (int32_t)m_zero - 20;
+        m = m <= 0 || span <= 64 ? 0 : (m * 127) / span;
+    }
+    smk_modw = (uint8_t)clamp(m, 0, 127);
+}
+#endif
+
 static void fm1_fault(const fm1_crash_t *c)
 {
     char b[12];
@@ -148,6 +291,10 @@ static void fm1_main(void)
 {
     uint32_t ms;
     persist_boot();
+#if BOARD_SMK37 && FELUCCA_FLASH
+    if (flash_ok)
+        smk_trim_load(fm1_xip_ptr(SMK_TRIM_FLASH));     /* factory pad / key velocity curves (0xC1000) */
+#endif
 #if FELUCCA_OTA
     if (flash_ok)
         ota_boot_cleanup();                             /* staging area left by an update */
@@ -192,7 +339,7 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
     fm1_delay_ms(30);
-    if ((fm1_in.buttons & 3u) == 3u) {
+    if ((fm1_in.buttons & FM1_OCT_BOTH) == FM1_OCT_BOTH) {
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
@@ -292,16 +439,32 @@ static void fm1_main(void)
         felucca_dbg.stage = 1;
 #if GOLANA
         gu_input();
+#if BOARD_SMK37
+        smk_grid();
+        smk_faders();
+        smk_wheels();
+#endif
         settings_poll();                              /* queued settings save: only while stopped */
         felucca_dbg.stage = 2;
         gu_leds();
+#if BOARD_SMK37
+        padled_flush();
+#endif
         gu_draw();
 #else
         ui_input();
+#if BOARD_SMK37
+        smk_grid();
+        smk_faders();
+        smk_wheels();
+#endif
         settings_poll();                              /* queued settings save: only while stopped */
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;
         ui_leds();
+#if BOARD_SMK37
+        padled_flush();
+#endif
         ui_draw();
 #endif
         felucca_dbg.stage = 9;
@@ -310,6 +473,11 @@ static void fm1_main(void)
             gu_input();
 #else
             ui_input();
+#endif
+#if BOARD_SMK37
+            smk_grid();
+            smk_faders();
+            smk_wheels();
 #endif
 #if FELUCCA_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
@@ -331,7 +499,7 @@ static int rescue_key(void)                     /* OCT- alone held (the raw matr
         fm1_wdt_feed();
         fm1_input_scan();
     } while ((uint32_t)(fm1_ticks() - t0) < 60u * 1000u * FM1_TICKS_PER_US);
-    return (fm1_in.buttons & 3u) == 1u;
+    return (fm1_in.buttons & FM1_OCT_BOTH) == (1u << FM1_BTN_OCT_DOWN);
 }
 static void rescue_text(uint32_t y, const char *s, uint16_t c)
 {
@@ -342,7 +510,7 @@ static void golana_rescue(void)
     rescue_active = 1;
     bootguard.pending = 2;
     palette_set(0);                             /* (ota.c's screens draw in the palette) */
-    flash_ok = FL_FAR(fl_jedec_ram)() == 0x856014u;
+    flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());
     lcd_init();
     lcd_fill(0, 0, 240, 240, RGB(0, 0, 0));
     rescue_text(56, "GOLANA USB RESCUE", RGB(255, 181, 71));
