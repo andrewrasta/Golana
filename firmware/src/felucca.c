@@ -44,7 +44,7 @@
 #endif
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "v1.2"   /* (GOLANA 1.0) shown in the menu, the console and the editor; build.py --release X.Y */
+#define FELUCCA_VERSION "v1.3"   /* (GOLANA 1.0) shown in the menu, the console and the editor; build.py --release X.Y */
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"

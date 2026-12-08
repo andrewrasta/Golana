@@ -78,7 +78,16 @@ int main(int argc, char **argv)
     go_page(B_EDIT, 0); render(100); shot("osc1_saw");
     setv(GL_O1WAVE, 1); setv(GL_O1C1, 80); ui.force = 1; render(100); shot("osc1_pulse");
     setv(GL_O1WAVE, 2); setv(GL_O1C1, 100); ui.force = 1; render(100); shot("osc1_trifold");
+    /* 1.3: CTRL 1 / CTRL 2 named for the WAVE, CTRL 2's range drawn faint, LFO 1's rate on the fourth card */
+    setv(GL_O1WAVE, 0); setv(GL_O1C1, 40); setv(GL_O1C2, 40); ui.force = 1; render(100); shot("osc1_saw_lfo");
+    setv(GL_O1WAVE, 1); setv(GL_O1C1, 50); setv(GL_O1C2, 45); ui.force = 1; render(100); shot("osc1_pulse_pwm");
+    setv(GL_O1WAVE, 2); setv(GL_O1C1, 40); setv(GL_O1C2, 40); ui.force = 1; render(100); shot("osc1_tri_lfo");
+    setv(GL_O1WAVE, 3); setv(GL_O1C1, 40); setv(GL_O1C2, 30); ui.force = 1; render(100); shot("osc1_sine_lfo");
+    setv(GL_O1WAVE, 4); setv(GL_O1C1, 64); setv(GL_O1C2, 40); ui.force = 1; render(100); shot("osc1_morph");
+    setv(GL_O1WAVE, 0); setv(GL_O1C1, 0); setv(GL_O1C2, 0);
     go_page(B_EDIT, 1); setv(GL_O2MOD, 2); setv(GL_O2SEMI, 7); setv(GL_O2WAVE, 0); ui.force = 1; render(100); shot("osc2_sync");
+    setv(GL_O2MOD, 0); setv(GL_O2SEMI, 0); setv(GL_O2WAVE, 3); ui.force = 1; render(100); shot("osc2_mix");
+    setv(GL_O2WAVE, 0);
     go_page(B_SCL, 0);
     {
         static const char *const FT[5] = {"lpf24", "lpf12", "bpf", "hpf", "ms20"};
@@ -107,7 +116,7 @@ int main(int argc, char **argv)
         for (k = 0; k < 4u; k++) { setv(GL_ARPON, 1); setv(GL_ARPTYPE, (int32_t)(6u + k)); ui.force = 1; render(100); shot(NM[k]); }
         setv(GL_ARPON, 0); setv(GL_ARPTYPE, 0);
     }
-    /* the palettes: HOME (RING) and FILTER in each */
+    /* the palettes: HOME (TRAIL) and FILTER in each */
     gu_load(0);
     for (pal = 0; pal < 4u; pal++) {
         gu_pi = (uint8_t)pal;
